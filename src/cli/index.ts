@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'fs';
 import path from 'path';
-import { Command } from 'commander';
+import { Command, InvalidArgumentError } from 'commander';
 import { setGlobalConfig, getGlobalConfig, getConfigPath } from '../config';
 import { validateBaseUrl } from '../utils/http';
 import DropCowboy from '..';
@@ -19,6 +19,13 @@ function packageVersion(): string {
 const program = new Command();
 
 program.name('dropcowboy').description('CLI for DropCowboy API').version(packageVersion());
+
+// The API treats any non-empty opt_in as consent, so the string "false" would count as true.
+function parseBoolean(value: string): boolean {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    throw new InvalidArgumentError('Expected true or false.');
+}
 
 function toSnakeCasePayload(opts: Record<string, any>) {
     const payload: Record<string, any> = {};
@@ -134,7 +141,7 @@ program
     .requiredOption('--phone-number <phoneNumber>')
     .requiredOption('--pool-id <poolId>')
     .requiredOption('--sms-body <smsBody>')
-    .requiredOption('--opt-in <optIn>')
+    .requiredOption('--opt-in <optIn>', 'true or false', parseBoolean)
     .option('--foreign-id <foreignId>')
     .option('--callback-url <callbackUrl>')
     .action(async (opts: any) => {

@@ -165,6 +165,22 @@ describe('request', () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    test.each(['sendRvm', 'sendSms'])('%s puts team_id and secret in the body, where the send routes read them', async (method) => {
+        const client = new DropCowboy({ teamId: 't', secret: 's' });
+        await client[method]({ phone_number: '+15555550123' });
+
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ phone_number: '+15555550123', team_id: 't', secret: 's' });
+    });
+
+    test('keeps body credentials the caller already supplied', async () => {
+        const client = new DropCowboy({ teamId: 't', secret: 's' });
+        const payload = { team_id: 'other', secret: 'other-secret' };
+        await client.sendRvm(payload);
+
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ team_id: 'other', secret: 'other-secret' });
+        expect(payload).toEqual({ team_id: 'other', secret: 'other-secret' });
+    });
+
     test('accepts a uuid list id', async () => {
         const client = new DropCowboy({ teamId: 't', secret: 's' });
         await client.getContactList('5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d');

@@ -28,14 +28,22 @@ export class DropCowboy {
         this.baseUrl = validateBaseUrl(baseUrl);
     }
 
+    // The /rvm and /sms routes authenticate from team_id and secret in the body and ignore the headers.
+    private withBodyCredentials(payload: any) {
+        const body = Object.assign({}, payload);
+        if (body.team_id === undefined) body.team_id = this.teamId;
+        if (body.secret === undefined) body.secret = this.secret;
+        return body;
+    }
+
     // 1) Send ringless voicemail
     async sendRvm(payload: any) {
-        return request(this.baseUrl, '/rvm', 'POST', this.teamId, this.secret, payload);
+        return request(this.baseUrl, '/rvm', 'POST', this.teamId, this.secret, this.withBodyCredentials(payload));
     }
 
     // 2) Send SMS
     async sendSms(payload: any) {
-        return request(this.baseUrl, '/sms', 'POST', this.teamId, this.secret, payload);
+        return request(this.baseUrl, '/sms', 'POST', this.teamId, this.secret, this.withBodyCredentials(payload));
     }
 
     // 3) Contact lists
