@@ -41,7 +41,12 @@ dashboard. Pass them to the client, or save them once in `~/.dropcowboyrc`:
 }
 ```
 
-`baseUrl` is optional and defaults to `https://api.dropcowboy.com/v1`.
+`baseUrl` is optional and defaults to `https://api.dropcowboy.com/v1`. It must
+use `https`, except for `localhost`.
+
+Keep the file readable only by you (`chmod 600 ~/.dropcowboyrc`).
+`dropcowboy config` writes it that way, and the client tightens an existing
+file that other users can read.
 
 ```ts
 import { DropCowboy } from 'dropcowboy';
@@ -157,8 +162,12 @@ await client.appendContactsToList(list.list_id, {
 ## Command line
 
 ```bash
-# Save your credentials to ~/.dropcowboyrc
-dropcowboy config --team-id=YOUR_TEAM_ID --secret=YOUR_SECRET
+# Save your credentials to ~/.dropcowboyrc (prompts for the secret)
+dropcowboy config --team-id=YOUR_TEAM_ID
+
+# Or, non-interactively, from stdin or the environment
+printf '%s' "$DC_SECRET" | dropcowboy config --team-id=YOUR_TEAM_ID
+DROPCOWBOY_SECRET="$DC_SECRET" dropcowboy config --team-id=YOUR_TEAM_ID
 
 # Contact lists
 dropcowboy contact-list-create --name="Leads"
@@ -179,8 +188,9 @@ dropcowboy pools
 
 ## Errors
 
-Every method throws when credentials are missing or the API answers with an
-error.
+Every method throws when credentials are missing, the `baseUrl` is not https,
+a list id contains anything but letters, digits, `-` and `_`, the API redirects,
+or the API answers with an error.
 
 ## Development
 

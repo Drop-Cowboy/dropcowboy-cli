@@ -1,11 +1,24 @@
 #!/usr/bin/env node
+import fs from 'fs';
+import path from 'path';
 import { Command } from 'commander';
-import { setGlobalConfig, getGlobalConfig } from '../config';
+import { setGlobalConfig, getGlobalConfig, getConfigPath } from '../config';
+import { validateBaseUrl } from '../utils/http';
 import DropCowboy from '..';
+
+function packageVersion(): string {
+    let dir = __dirname;
+    for (let i = 0; i < 4; i++) {
+        const file = path.join(dir, 'package.json');
+        if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf-8')).version;
+        dir = path.dirname(dir);
+    }
+    return 'unknown';
+}
 
 const program = new Command();
 
-program.name('dropcowboy').description('CLI for DropCowboy API').version('1.0.0');
+program.name('dropcowboy').description('CLI for DropCowboy API').version(packageVersion());
 
 function toSnakeCasePayload(opts: Record<string, any>) {
     const payload: Record<string, any> = {};
@@ -18,15 +31,74 @@ function toSnakeCasePayload(opts: Record<string, any>) {
     return payload;
 }
 
+function promptHidden(question: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const stdin = process.stdin;
+        let value = '';
+
+        const cleanup = () => {
+            stdin.setRawMode(false);
+            stdin.pause();
+            stdin.removeListener('data', onData);
+            process.stderr.write('\n');
+        };
+        const onData = (chunk: string) => {
+            for (const ch of chunk) {
+                if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+                    cleanup();
+                    resolve(value);
+                    return;
+                }
+                if (ch === '\u0003') {
+                    cleanup();
+                    reject(new Error('Cancelled'));
+                    return;
+                }
+                if (ch === '\u007f' || ch === '\b') {
+                    value = value.slice(0, -1);
+                } else {
+                    value += ch;
+                }
+            }
+        };
+
+        process.stderr.write(question);
+        stdin.setEncoding('utf-8');
+        stdin.setRawMode(true);
+        stdin.resume();
+        stdin.on('data', onData);
+    });
+}
+
+async function readStdin(): Promise<string> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+    return Buffer.concat(chunks).toString('utf-8').trim();
+}
+
+async function resolveSecret(flagValue: string | undefined): Promise<string> {
+    if (flagValue) {
+        console.error('Warning: --secret is visible to other users in the process list and is kept in shell history. Omit it to be prompted, pipe the secret on stdin, or set DROPCOWBOY_SECRET.');
+        return flagValue;
+    }
+    if (process.env.DROPCOWBOY_SECRET) return process.env.DROPCOWBOY_SECRET;
+    if (process.stdin.isTTY) return promptHidden('Secret: ');
+    return readStdin();
+}
+
 program
     .command('config')
-    .description('Set global credentials')
+    .description('Set global credentials. The secret is read from DROPCOWBOY_SECRET, stdin, or a hidden prompt.')
     .requiredOption('--team-id <teamId>')
-    .requiredOption('--secret <secret>')
+    .option('--secret <secret>', 'Deprecated: exposes the secret to other local users')
     .option('--base-url <baseUrl>')
-    .action((opts: { teamId: string; secret: string; baseUrl: string | undefined; }) => {
-        setGlobalConfig(opts.teamId, opts.secret, opts.baseUrl);
-        console.log('✅ Saved credentials to ~/.dropcowboyrc');
+    .action(async (opts: { teamId: string; secret: string | undefined; baseUrl: string | undefined; }) => {
+        const secret = await resolveSecret(opts.secret);
+        if (!secret) throw new Error('No secret provided.');
+        if (opts.baseUrl) validateBaseUrl(opts.baseUrl);
+
+        setGlobalConfig(opts.teamId, secret, opts.baseUrl);
+        console.log(`✅ Saved credentials to ${getConfigPath()}`);
     });
 
 program
@@ -168,4 +240,7 @@ program
         console.log(await client.listPools());
     });
 
-program.parseAsync();
+program.parseAsync().catch((err: Error) => {
+    console.error(`Error: ${err.message}`);
+    process.exitCode = 1;
+});

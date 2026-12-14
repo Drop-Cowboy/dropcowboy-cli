@@ -1,5 +1,5 @@
 import { getGlobalConfig } from './config';
-import { request } from './utils/http';
+import { request, validateBaseUrl, pathSegment } from './utils/http';
 
 export interface DropCowboyOptions {
     teamId?: string;
@@ -25,7 +25,7 @@ export class DropCowboy {
 
         this.teamId = teamId;
         this.secret = secret;
-        this.baseUrl = baseUrl;
+        this.baseUrl = validateBaseUrl(baseUrl);
     }
 
     // 1) Send ringless voicemail
@@ -44,20 +44,20 @@ export class DropCowboy {
     }
 
     async getContactList(listId: string) {
-        return request(this.baseUrl, `/list/${listId}`, 'GET', this.teamId, this.secret);
+        return request(this.baseUrl, `/list/${pathSegment(listId, 'listId')}`, 'GET', this.teamId, this.secret);
     }
 
     async renameContactList(listId: string, payload: any) {
         // spec uses POST for rename on /list/{list_id}
-        return request(this.baseUrl, `/list/${listId}`, 'POST', this.teamId, this.secret, payload);
+        return request(this.baseUrl, `/list/${pathSegment(listId, 'listId')}`, 'POST', this.teamId, this.secret, payload);
     }
 
     async deleteContactList(listId: string) {
-        return request(this.baseUrl, `/list/${listId}`, 'DELETE', this.teamId, this.secret);
+        return request(this.baseUrl, `/list/${pathSegment(listId, 'listId')}`, 'DELETE', this.teamId, this.secret);
     }
 
     async appendContactsToList(listId: string, payload: any) {
-        return request(this.baseUrl, `/list/${listId}/contacts`, 'POST', this.teamId, this.secret, payload);
+        return request(this.baseUrl, `/list/${pathSegment(listId, 'listId')}/contacts`, 'POST', this.teamId, this.secret, payload);
     }
 
     // 4) Brand
