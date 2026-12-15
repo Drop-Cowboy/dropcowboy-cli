@@ -41,7 +41,12 @@ dashboard. Pass them to the client, or save them once in `~/.dropcowboyrc`:
 }
 ```
 
-`baseUrl` is optional and defaults to `https://api.dropcowboy.com/v1`.
+`baseUrl` is optional and defaults to `https://api.dropcowboy.com/v1`. It must
+use `https`, except for `localhost`.
+
+Keep the file readable only by you (`chmod 600 ~/.dropcowboyrc`).
+`dropcowboy config` writes it that way, and the client tightens an existing
+file that other users can read.
 
 ```ts
 import { DropCowboy } from 'dropcowboy';
@@ -52,26 +57,26 @@ const client = new DropCowboy({
 });
 ```
 
-### Sends need the credentials in the payload too
+### Sends carry the credentials in the payload
 
 The client sends your credentials as `x-team-id` and `x-secret` headers. The
 list, brand, recording, media and pool routes read those headers. **The v1
 `/rvm` and `/sms` routes don't**: they only read `team_id` and `secret` from
-the JSON body. So add both to every `sendRvm` and `sendSms` payload:
+the JSON body. From 1.0.3, `sendRvm`, `sendSms` and the `send-rvm` and
+`send-sms` commands add both to the body for you:
 
 ```ts
 await client.sendRvm({
-  team_id: 'YOUR_TEAM_ID',
-  secret: 'YOUR_SECRET',
   brand_id: '00000000-0000-0000-0000-000000000000',
   recording_id: '00000000-0000-0000-0000-000000000000',
   phone_number: '+15555550123'
 });
 ```
 
-Without them, the send still answers `{"status": "queued"}`, and is then
-rejected as not authorized, so nothing is sent. The `send-rvm` and `send-sms` commands below
-can't add body credentials yet, so use the SDK (or curl) for sends.
+A `team_id` or `secret` you put in the payload yourself is sent as given. On
+1.0.2 and earlier you must add them yourself: without them the send still
+answers `{"status": "queued"}`, and is then rejected as not authorized, so
+nothing is sent.
 
 ## SDK reference
 
@@ -81,8 +86,8 @@ Sends a ringless voicemail.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| team_id | string | yes | Your team id. See "Sends need the credentials in the payload too". |
-| secret | string | yes | Your secret. |
+| team_id | string | optional | Your team id. Added from the client's credentials when omitted. |
+| secret | string | optional | Your secret. Added from the client's credentials when omitted. |
 | brand_id | string | yes | Your brand's id (a UUID), from the trust center. |
 | phone_number | string | yes | The contact's number in E.164 format, like `+15555550123`. |
 | recording_id | string | one of these | The id (a UUID) of a recording in your account. |
@@ -106,8 +111,8 @@ Sends a text.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| team_id | string | yes | Your team id. |
-| secret | string | yes | Your secret. |
+| team_id | string | optional | Your team id. Added from the client's credentials when omitted. |
+| secret | string | optional | Your secret. Added from the client's credentials when omitted. |
 | caller_id | string | yes | The number the text comes from, in E.164 format. |
 | phone_number | string | yes | The contact's number in E.164 format. |
 | pool_id | string | yes | The id of a private number pool that is registered for texting. |
@@ -157,8 +162,12 @@ await client.appendContactsToList(list.list_id, {
 ## Command line
 
 ```bash
-# Save your credentials to ~/.dropcowboyrc
-dropcowboy config --team-id=YOUR_TEAM_ID --secret=YOUR_SECRET
+# Save your credentials to ~/.dropcowboyrc (prompts for the secret)
+dropcowboy config --team-id=YOUR_TEAM_ID
+
+# Or, non-interactively, from stdin or the environment
+printf '%s' "$DC_SECRET" | dropcowboy config --team-id=YOUR_TEAM_ID
+DROPCOWBOY_SECRET="$DC_SECRET" dropcowboy config --team-id=YOUR_TEAM_ID
 
 # Contact lists
 dropcowboy contact-list-create --name="Leads"
@@ -167,20 +176,23 @@ dropcowboy contact-list-get --id=LIST_ID
 dropcowboy contact-list-rename --id=LIST_ID --name="New name"
 dropcowboy contact-list-delete --id=LIST_ID
 
+# Sends
+dropcowboy send-rvm --brand-id=BRAND_ID --recording-id=RECORDING_ID --phone-number=+15555550123
+dropcowboy send-sms --caller-id=+15555550100 --pool-id=POOL_ID --phone-number=+15555550123 --sms-body="Hi" --opt-in=true
+
 # Your resources
 dropcowboy brands
 dropcowboy recordings --api-allowed=true
 dropcowboy pools
 ```
 
-`send-rvm` and `send-sms` also exist, but see
-"Sends need the credentials in the payload too" above. Every command supports
-`--help`.
+Every command supports `--help`.
 
 ## Errors
 
-Every method throws when credentials are missing or the API answers with an
-error.
+Every method throws when credentials are missing, the `baseUrl` is not https,
+a list id contains anything but letters, digits, `-` and `_`, the API redirects,
+or the API answers with an error.
 
 ## Development
 
